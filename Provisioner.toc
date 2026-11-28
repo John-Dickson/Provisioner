@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Provisioner
+## Notes: Auction house tab that lists the food, drink, potions, elixirs, flasks and scrolls you can use, sorted or grouped by the stat they give.
+## Author: John Dickson
+## Version: 0.1.0
+## X-License: MIT
+## SavedVariables: ProvisionerDB
+## SavedVariablesPerCharacter: ProvisionerCharDB
+## Category: Auctions
+## IconTexture: Interface\Icons\INV_Misc_Food_15
+
+Libs\LibStub\LibStub.lua
+Libs\LibAHTab\LibAHTab.lua
+
+Core.lua
+Effects.lua
+Scan.lua
+Buy.lua
+UI.lua
+Bar.lua
