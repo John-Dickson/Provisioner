@@ -23,7 +23,14 @@ Written for the WoW Forever client (interface 16001).
 
 ## Installation
 
-Copy this folder into `World of Warcraft/_forever_/Interface/AddOns/` as `Provisioner`.
+1. Download `Provisioner-<version>.zip` from the
+   [latest release](https://github.com/John-Dickson/Provisioner/releases/latest).
+2. Unzip it into `World of Warcraft/_forever_/Interface/AddOns/`, so you get
+   `AddOns/Provisioner/Provisioner.toc`.
+3. Restart the game or type `/reload`.
+
+Don't use GitHub's green **Code → Download ZIP** button: it names the folder
+`Provisioner-main`, and the game won't load it under that name.
 
 ## Commands
 
