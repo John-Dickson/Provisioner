@@ -13,9 +13,12 @@ Written for the WoW Forever client (interface 16001).
   and a price cap. Mana and rage items show for classes that use them, whatever the role.
 - **Best value**: for each stat, keeps the biggest bonus within your price cap. It keeps one
   item of each kind (food, elixir, flask, scroll, potion), because their buffs stack.
+- **Temporary weapon enhancements**: sharpening stones, weightstones, wizard oils and mana
+  oils are grouped together in one section, just above resistance.
 - **Favourites**: star items to pin them to the top of their section, or show only your
   favourites.
-- **Keep in stock**: set how many of an item to hold, as a default or per item.
+- **Keep in stock**: set how many of an item to hold, as a default or per item. Pick the
+  default from the menu or type your own amount.
   **Restock** then buys favourites up to that amount, one item at a time, showing the price
   before you buy.
 - **Missing buffs bar**: a set of buttons, usable anywhere, for the buff items in your bags

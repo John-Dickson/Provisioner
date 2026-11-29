@@ -6,7 +6,7 @@ local Effects = {}
 ns.Effects = Effects
 
 -- Bump this when the reading rules change, so saved results are read again.
-Effects.VERSION = 11
+Effects.VERSION = 12
 
 local CONSUMABLE_CLASS = (Enum.ItemClass and Enum.ItemClass.Consumable) or 0
 
@@ -253,6 +253,9 @@ end
 -- Tooltip phrases and the stats they mean. Longer, more specific phrases come first,
 -- because each match is blanked out before the next phrase is looked for.
 local PHRASES = {
+    -- Mana oils: "restores 5 mana to the caster every 5 seconds and increases healing
+    -- done by up to 10". The amount comes before the phrase, not after the next "by".
+    { "mana to the caster every 5 seconds", "mp5", before = true },
     { "mana every 5 seconds", "mp5" },
     { "mana every 5 sec", "mp5" },
     { "mana per 5 seconds", "mp5" },
@@ -606,7 +609,7 @@ local function ReadStats(s, e, limit)
     local found = false
     for _, hit in ipairs(hits) do
         local pick
-        for _, n in ipairs(numbers) do
+        for _, n in ipairs(hit.phrase.before and {} or numbers) do
             if n.a > hit.b then
                 if s:sub(hit.b + 1, n.a - 1):find("by", 1, true) then
                     pick = n

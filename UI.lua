@@ -235,14 +235,23 @@ local function SortValue(row, key, focus)
     return E.MainValue(e)
 end
 
--- Favourites are pinned to the top of their section.
-local function SortRows(rows, focus)
+-- Favourites are pinned to the top of their section. With subgroup, rows of the same
+-- subgroup (sharpening stones, wizard oils) stay together.
+local function SortRows(rows, focus, subgroup)
     local key, desc = ns.char.sortKey, ns.char.sortDesc
     local favs = ns.char.favs
+    if subgroup then
+        for _, row in ipairs(rows) do
+            row.sub = subgroup(row)
+        end
+    end
     table.sort(rows, function(a, b)
         local fa, fb = favs[a.item.id] == true, favs[b.item.id] == true
         if fa ~= fb then
             return fa
+        end
+        if subgroup and a.sub ~= b.sub then
+            return a.sub < b.sub
         end
         local va, vb = SortValue(a, key, focus), SortValue(b, key, focus)
         if va ~= vb then
@@ -349,6 +358,39 @@ local function BestRows(rows, key)
     return out
 end
 
+-- Temporary weapon enhancements: the best for each stat of the role (best sharpening
+-- stone, best wizard oil, best mana oil), and every one with no stat (Shadow Oil).
+local function BestWeaponRows(rows)
+    local out, seen = {}, {}
+    for _, s in ipairs(E.SECTIONS) do
+        if InRole(s.key) then
+            for _, row in ipairs(BestRows(rows, s.key)) do
+                if not seen[row] then
+                    seen[row] = true
+                    out[#out + 1] = row
+                end
+            end
+        end
+    end
+    for _, row in ipairs(rows) do
+        if not seen[row] and not E.HasAnyStat(row.e) then
+            out[#out + 1] = row
+        end
+    end
+    return out
+end
+
+-- Order of the kinds in the weapon group: the position of the item's first stat in
+-- the section list, so stones sort with stones and oils with oils.
+local function WeaponKind(row)
+    for i, s in ipairs(E.SECTIONS) do
+        if E.SectionValue(row.e, s.key) > 0 then
+            return i
+        end
+    end
+    return #E.SECTIONS + 1
+end
+
 -- Best value keeps the favourites too, so a better or cheaper item shows next to a
 -- favourite instead of replacing it.
 local function WithFavourites(best, all)
@@ -417,10 +459,25 @@ local function Build()
     local rows = {}
     if ns.char.group then
         local groups = {}
+        -- Stones and oils share one group instead of spreading across their stats. It
+        -- goes just above Resistance (where Resistance would be, when the role hides it).
+        local weaponGroup = {
+            key = "weapon",
+            label = "Temporary weapon enhancements",
+            color = "ffe0c060",
+            focus = stat ~= "any" and stat or nil,
+        }
         for _, s in ipairs(E.SECTIONS) do
+            if s.key == "resist" then
+                groups[#groups + 1] = weaponGroup
+                weaponGroup = nil
+            end
             if (stat == "any" or stat == s.key) and InRole(s.key) then
                 groups[#groups + 1] = { key = s.key, label = s.label, color = E.Color(s.group) }
             end
+        end
+        if weaponGroup then
+            groups[#groups + 1] = weaponGroup
         end
         if stat == "any" and not roleSet then
             groups[#groups + 1] = { key = "enhance", label = "Item enhancements", color = "ffa0c0ff" }
@@ -432,19 +489,27 @@ local function Build()
             local members = {}
             for _, row in ipairs(pool) do
                 local fits
-                if E.OWN_SECTION[group.key] then
+                local isWeapon = row.e.cat == "weapon"
+                if group.key == "weapon" then
+                    fits = isWeapon
+                elseif E.OWN_SECTION[group.key] then
                     fits = row.e.cat == group.key
                 elseif group.key == "nostat" then
-                    fits = E.IsOther(row.e)
+                    fits = E.IsOther(row.e) and not isWeapon
                 else
-                    fits = E.SectionValue(row.e, group.key) > 0
+                    fits = not isWeapon and E.SectionValue(row.e, group.key) > 0
                 end
                 if fits then
-                    members[#members + 1] = { item = row.item, e = row.e, focus = group.key }
+                    local focus = group.key
+                    if group.key == "weapon" then
+                        focus = group.focus -- the picked stat, or none
+                    end
+                    members[#members + 1] = { item = row.item, e = row.e, focus = focus }
                 end
             end
             if bestValue then
-                members = WithFavourites(BestRows(members, group.key), members)
+                local best = group.key == "weapon" and BestWeaponRows(members) or BestRows(members, group.key)
+                members = WithFavourites(best, members)
             end
             if #members > 0 then
                 local collapsed = ns.char.collapsed[group.key]
@@ -457,7 +522,11 @@ local function Build()
                     collapsed = collapsed,
                 }
                 if not collapsed then
-                    SortRows(members, group.key)
+                    if group.key == "weapon" then
+                        SortRows(members, group.focus, WeaponKind)
+                    else
+                        SortRows(members, group.key)
+                    end
                     for _, row in ipairs(members) do
                         rows[#rows + 1] = row
                     end
@@ -1406,6 +1475,59 @@ function UI.UpdateFavButton()
     end
 end
 
+-- Keep in stock: the amounts in the menu, and a box to type any other.
+local KEEP_PRESETS = { 0, 1, 5, 10, 20, 40, 60, 100, 200 }
+local KEEP_IS_PRESET = {}
+for _, n in ipairs(KEEP_PRESETS) do
+    KEEP_IS_PRESET[n] = true
+end
+local MAX_KEEP = 9999
+
+local function PopupEditBox(dialog)
+    return dialog.GetEditBox and dialog:GetEditBox() or dialog.EditBox or dialog.editBox
+end
+
+local function AcceptKeep(dialog)
+    local box = PopupEditBox(dialog)
+    local n = box and tonumber(box:GetText())
+    if n then
+        ns.char.keep = math.min(math.max(math.floor(n), 0), MAX_KEEP)
+        ns.Fire("KEEP_CHANGED")
+    end
+end
+
+StaticPopupDialogs["PROVISIONER_KEEP"] = {
+    text = "How many of each item do you want to keep in stock?\n(0 turns it off)",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = 1,
+    maxLetters = 4,
+    OnShow = function(dialog)
+        local box = PopupEditBox(dialog)
+        if box then
+            if box.SetNumeric then
+                box:SetNumeric(true)
+            end
+            box:SetText(tostring(ns.char.keep or 0))
+            box:HighlightText()
+            box:SetFocus()
+        end
+    end,
+    OnAccept = AcceptKeep,
+    EditBoxOnEnterPressed = function(box)
+        local dialog = box:GetParent()
+        AcceptKeep(dialog)
+        dialog:Hide()
+    end,
+    EditBoxOnEscapePressed = function(box)
+        box:GetParent():Hide()
+    end,
+    timeout = 0,
+    whileDead = 1,
+    hideOnEscape = 1,
+    preferredIndex = STATICPOPUPS_NUMDIALOGS,
+}
+
 local function BuildSidebar(f)
     local side = CreateFrame("Frame", nil, f, "InsetFrameTemplate")
     side:SetPoint("TOPLEFT", 0, -TOP_H)
@@ -1502,7 +1624,7 @@ local function BuildSidebar(f)
             root:CreateTitle("Buying")
         end
         local keepMenu = root:CreateButton("Keep in stock: " .. ((ns.char.keep or 0) > 0 and ns.char.keep or "off"))
-        for _, n in ipairs({ 0, 1, 5, 10, 20, 40, 60, 100, 200 }) do
+        for _, n in ipairs(KEEP_PRESETS) do
             keepMenu:CreateRadio(n == 0 and "Off (start at 1)" or tostring(n), function()
                 return (ns.char.keep or 0) == n
             end, function()
@@ -1510,6 +1632,14 @@ local function BuildSidebar(f)
                 ns.Fire("KEEP_CHANGED")
             end)
         end
+        keepMenu:CreateDivider()
+        local keep = ns.char.keep or 0
+        keepMenu:CreateRadio(KEEP_IS_PRESET[keep] and "Custom amount..." or ("Custom: " .. keep .. "..."), function()
+            return not KEEP_IS_PRESET[ns.char.keep or 0]
+        end, function()
+            StaticPopup_Show("PROVISIONER_KEEP")
+            return MenuResponse and MenuResponse.Close
+        end)
         root:CreateCheckbox("Count the bank too", function()
             return ns.char.keepBank and true or false
         end, function()
