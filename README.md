@@ -15,6 +15,13 @@ Written for the WoW Forever client (interface 16001).
   item of each kind (food, elixir, flask, scroll, potion), because their buffs stack.
 - **Temporary weapon enhancements**: sharpening stones, weightstones, wizard oils and mana
   oils are grouped together in one section, just above resistance.
+- **Melee procs**: items that sometimes deal extra damage when you hit in melee
+  (Dragonbreath Chili, Shadow Oil, Frost Oil) have their own stat, shown for the Melee and
+  Tank roles.
+- **Buying**: items sold as one pooled stock (potions, food) are bought in one go at a
+  quoted price. Items sold as separate listings (oils) are bought one listing per click,
+  cheapest first, with the price shown before each click and never more than the quantity
+  you typed.
 - **Favourites**: star items to pin them to the top of their section, or show only your
   favourites.
 - **Keep in stock**: set how many of an item to hold, as a default or per item. Pick the

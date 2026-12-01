@@ -980,19 +980,15 @@ function UI.FillDetail(d)
         d.ladder[1].left:SetText("|cffbbbbbbNone for sale|r")
     end
 
+    -- commodity: true for one pooled stock (potions), false for separate auctions
+    -- bought whole (oils, on this client), nil until the prices are in.
     local commodity = cur and cur.commodity
-    if commodity then
-        UI.qty:Enable()
-    else
-        UI.qty:Disable()
-    end
-    d.max:SetEnabled(commodity and true or false)
-    if cur and commodity == false and tiers[1] and UI.qty:GetText() ~= tostring(tiers[1].qty) then
-        UI.qty:SetText(tiers[1].qty)
-    end
+    local priced = commodity ~= nil
+    local auctions = commodity == false
+    d.max:SetEnabled(priced)
 
     -- A suggested quantity stops at what is for sale within the price limit and your gold.
-    if commodity and #tiers > 0 and (cur.state or "idle") == "idle" and UI.qty:GetText() == UI.autoQty then
+    if priced and #tiers > 0 and (cur.state or "idle") == "idle" and UI.qty:GetText() == UI.autoQty then
         local n = tostring(math.min(SuggestedQty(selectedID), ns.Buy.MaxQty(cap)))
         if n ~= UI.autoQty then
             UI.autoQty = n
@@ -1014,17 +1010,34 @@ function UI.FillDetail(d)
             lines[#lines + 1] = "|cffffa040Dearer than listed; someone bought first.|r"
         end
         status = table.concat(lines, "\n")
-    elseif qty == 0 and commodity and KeepTarget(selectedID) > 0 and Have(selectedID) >= KeepTarget(selectedID) then
+    elseif qty == 0 and priced and KeepTarget(selectedID) > 0 and Have(selectedID) >= KeepTarget(selectedID) then
         d.total:SetText("")
         status = "|cff80ff80You have " .. Have(selectedID) .. ", enough to keep " .. KeepTarget(selectedID) .. ".|r"
-    elseif qty == 0 and commodity and #tiers > 0 and SuggestedQty(selectedID) > 0 then
+    elseif qty == 0 and priced and #tiers > 0 and SuggestedQty(selectedID) > 0 then
         d.total:SetText("")
         status = "|cffffa040None for sale within your price limit and gold.|r"
     elseif qty > 0 and #tiers > 0 then
         local total, enough = ns.Buy.Cost(qty)
         local color = total > GetMoney() and "|cffff4040" or ""
         d.total:SetText(color .. "Total: " .. ns.Money(total) .. (color ~= "" and "|r" or ""))
-        if not enough then
+        local nextAuction = auctions and state == "idle" and ns.Buy.NextAuction(qty)
+        if nextAuction then
+            -- Each click buys one whole auction, so say which comes next.
+            local over = cap and nextAuction.unit > cap
+            local lines = {}
+            if qty > nextAuction.size then
+                lines[1] = "|cffbbbbbbSold as separate auctions: one click buys each.|r"
+            end
+            lines[#lines + 1] = (over and "|cffff4040" or "") .. "Next: " .. nextAuction.size .. " for "
+                .. ns.Money(nextAuction.total) .. (over and ", above your price limit|r" or "")
+            status = table.concat(lines, "\n")
+        elseif auctions and state == "idle" then
+            -- Every auction holds more than asked for; buying one would buy them all.
+            local small = ns.Buy.SmallestAuction()
+            d.total:SetText("")
+            status = "|cffffa040Each auction is bought whole, and the smallest holds " .. small.size .. " ("
+                .. ns.Money(small.total) .. ").|r\nSet Quantity to " .. small.size .. " to buy it."
+        elseif not enough then
             status = "|cffffa040Only part of that many is for sale.|r"
         end
     else
@@ -1047,7 +1060,8 @@ function UI.FillDetail(d)
         d.buy:Disable()
     else
         d.buy:SetText("Buy")
-        d.buy:SetEnabled((canBuy and (qty > 0 or not commodity)) and true or false)
+        local fits = not auctions or ns.Buy.NextAuction(qty) ~= nil
+        d.buy:SetEnabled((canBuy and qty > 0 and fits) and true or false)
     end
     d.cancel:SetShown(state == "quoting" or state == "confirm")
 end
@@ -1242,13 +1256,17 @@ local function RestockButton()
             ns.Buy.Purchase(RestockQty(id))
         end
     end
-    -- A single auction: buy the cheapest one, if it is within the limit.
-    local tier = cur.tiers[1]
+    -- Whole auctions: the next one towards what is needed, if it is within the limit.
+    local tier = ns.Buy.NextAuction(Need(id))
+    if not tier then
+        local small = ns.Buy.SmallestAuction()
+        return "Every auction of " .. name .. " holds " .. small.size .. " or more" .. step, false
+    end
     if (cap and tier.unit > cap) or tier.total > GetMoney() then
         return "No " .. name .. " within your limit and gold" .. step, false
     end
-    return "Buy " .. tier.qty .. " " .. name .. " for " .. ns.Money(tier.total) .. step, true, function()
-        ns.Buy.Purchase()
+    return "Buy " .. tier.size .. " " .. name .. " for " .. ns.Money(tier.total) .. step, true, function()
+        ns.Buy.Purchase(Need(id))
         ns.Buy.Confirm()
     end
 end
@@ -1847,6 +1865,10 @@ local function BuildDetail(f)
         local cur = ns.Buy.Current()
         if cur and cur.state == "confirm" then
             ns.Buy.Confirm()
+        elseif cur and cur.commodity == false then
+            -- A whole auction at the price shown under Next: one click buys it.
+            ns.Buy.Purchase(Quantity())
+            ns.Buy.Confirm()
         else
             ns.Buy.Purchase(Quantity())
         end
@@ -2009,12 +2031,18 @@ ns.Listen("BOUGHT", function(itemID, qty)
         incoming[itemID] = inc
     end
     inc.qty = inc.qty + (qty or 0)
+    local cur = ns.Buy.Current()
+    local countDown = cur and cur.id == itemID and cur.commodity == false and UI.qty
+        and UI.qty:GetText() ~= UI.autoQty
+    if countDown then
+        UI.qty:SetText(math.max(Quantity() - (qty or 0), 0))
+    end
     local r = UI.restock
     if r then
         r.sure = false
     end
     C_Timer.After(0.3, function()
-        UpdateKeep(true)
+        UpdateKeep(not countDown)
         RestockStep()
     end)
 end)

@@ -6,7 +6,7 @@ local Effects = {}
 ns.Effects = Effects
 
 -- Bump this when the reading rules change, so saved results are read again.
-Effects.VERSION = 12
+Effects.VERSION = 13
 
 local CONSUMABLE_CLASS = (Enum.ItemClass and Enum.ItemClass.Consumable) or 0
 
@@ -49,6 +49,15 @@ local STATS = {
     { key = "bluntdmg", short = "Blunt", label = "Blunt weapon damage", group = "physical" },
     { key = "rangeddmg", short = "Ranged", label = "Ranged weapon damage", group = "physical" },
     { key = "physdmg", short = "Phys", label = "Physical damage", group = "physical" },
+    -- Extra damage that sometimes goes off when you hit in melee (Dragonbreath Chili,
+    -- Shadow Oil). No number to compare, like Free action.
+    {
+        key = "meleeproc",
+        short = "Melee proc",
+        label = "Melee proc (damage on hit)",
+        group = "physical",
+        flag = true,
+    },
     { key = "sp", short = "SP", label = "Spell power", group = "caster" },
     { key = "heal", short = "Heal", label = "Healing", group = "caster" },
     { key = "scrit", short = "SCrit", label = "Spell critical strike", group = "caster" },
@@ -138,7 +147,7 @@ Effects.ROLES = {
         label = "Melee",
         sections = {
             "str", "agi", "sta", "all", "ap", "crit", "hit", "haste", "exp", "arp",
-            "weapondmg", "physdmg", "hp", "movement",
+            "weapondmg", "physdmg", "meleeproc", "hp", "movement",
         },
     },
     {
@@ -167,7 +176,7 @@ Effects.ROLES = {
         label = "Tank",
         sections = {
             "sta", "armor", "def", "dodge", "parry", "block", "maxhp", "hp5", "resist", "str",
-            "agi", "all", "hit", "exp", "hp", "absorb",
+            "agi", "all", "hit", "exp", "meleeproc", "hp", "absorb",
         },
     },
 }
@@ -726,6 +735,11 @@ local function ReadUseText(e)
         if sentence:find("immune to stun", 1, true) or sentence:find("movement impairing", 1, true) then
             e.freeAction = true
         end
+        -- "belch flame at enemies struck in melee", "at the opponent when it hits". Not
+        -- "when you are struck by a melee attack", which is about being hit.
+        if sentence:find("struck in melee", 1, true) or sentence:find("opponent when it hits", 1, true) then
+            e.meleeProc = true
+        end
         if sentence:find("well fed", 1, true) then
             e.wellFed = true
         end
@@ -969,6 +983,8 @@ function Effects.StatValue(e, key)
         return e.absorb or 0
     elseif key == "freeaction" then
         return e.freeAction and 1 or 0
+    elseif key == "meleeproc" then
+        return e.meleeProc and 1 or 0
     end
     local stats = e.stats
     local value = stats[key] or 0
@@ -988,7 +1004,7 @@ end
 -- True when the item has no stat bonus and restores nothing: it goes in "Other effects".
 function Effects.IsOther(e)
     return not OWN_SECTION[e.cat] and not Effects.HasAnyStat(e) and not e.hp and not e.mp and not e.rage
-        and not e.absorb and not e.freeAction
+        and not e.absorb and not e.freeAction and not e.meleeProc
 end
 
 function Effects.SectionInfo(key)
@@ -1087,6 +1103,9 @@ function Effects.Summary(e, focus)
     if e.freeAction and (not allowed or allowed.freeaction) then
         out[#out + 1] = Paint("utility", "Free action")
     end
+    if e.meleeProc and (not allowed or allowed.meleeproc) then
+        out[#out + 1] = Paint("physical", "Melee proc")
+    end
     if #out == 0 and not allowed then
         if e.hp then
             out[#out + 1] = Paint("restore", e.hp .. " hp")
@@ -1171,6 +1190,9 @@ function Effects.Describe(e)
     end
     if e.freeAction then
         lines[#lines + 1] = Paint("utility", "Free action: immune to stuns and slows")
+    end
+    if e.meleeProc then
+        lines[#lines + 1] = Paint("physical", "Melee proc: extra damage on some melee hits")
     end
     if e.wellFed then
         lines[#lines + 1] = "|cffffd100Well Fed|r" .. (e.dur and (" for " .. e.dur) or "")
