@@ -6,7 +6,7 @@ local Effects = {}
 ns.Effects = Effects
 
 -- Bump this when the reading rules change, so saved results are read again.
-Effects.VERSION = 13
+Effects.VERSION = 14
 
 local CONSUMABLE_CLASS = (Enum.ItemClass and Enum.ItemClass.Consumable) or 0
 
@@ -503,6 +503,9 @@ local function IsExplosive(e)
     return use:find("^inflicts %d+ to %d+ fire damage") ~= nil
 end
 
+-- "Must remain seated while eating." / "... while drinking."
+local SEATED_HINTS = { "seated while eating", "seated while drinking" }
+
 -- Types that have a section of their own and count towards no stat.
 local OWN_SECTION = { camp = true, explosive = true, enhance = true }
 Effects.OWN_SECTION = OWN_SECTION
@@ -520,10 +523,16 @@ local function Category(e, classID, subClassID)
     elseif HasHint(use, LURE_HINTS) then
         return "lure"
     end
-    if classID ~= CONSUMABLE_CLASS then
+    local cat
+    if classID == CONSUMABLE_CLASS then
+        cat = SUBCLASS_CATEGORY[subClassID] or "other"
+    elseif HasHint(use, SEATED_HINTS) then
+        cat = "food" -- food and drink this client files outside Consumables
+    elseif use:find("^heals %d+ damage over") then
+        cat = "bandage"
+    else
         return "other"
     end
-    local cat = SUBCLASS_CATEGORY[subClassID] or "other"
     -- "A strong alcoholic beverage." and nothing else.
     if e.alcohol and not e.hp and not e.mp and next(e.stats) == nil then
         return "alcohol"

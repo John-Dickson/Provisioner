@@ -8,7 +8,8 @@ Written for the WoW Forever client (interface 16001).
 
 ## Features
 
-- **Provisions tab**: one scan finds every consumable on the auction house. Filter it by
+- **Provisions tab**: one scan finds every consumable on the auction house, including the
+  ones Forever files under Trade Goods (Lesser Mana Oil, Lesser Wizard Oil). Filter it by
   type, stat, role (Melee, Ranged, Spell damage, Healer, Tank), Usable now, Well Fed only
   and a price cap. Mana and rage items show for classes that use them, whatever the role.
 - **Best value**: for each stat, keeps the biggest bonus within your price cap. It keeps one

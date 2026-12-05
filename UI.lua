@@ -173,6 +173,10 @@ local function PassesBase(item, e, level, cap)
     if (item.qty or 0) <= 0 or e.junk then
         return false
     end
+    -- From the Trade Goods search: only items that work like a consumable.
+    if item.tg and (e.cat == "other" or e.use == "") then
+        return false
+    end
     if ns.char.favsOnly then
         if not ns.char.favs[item.id] then
             return false
